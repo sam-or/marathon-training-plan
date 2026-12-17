@@ -1,0 +1,671 @@
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Marathon Training Plan</title>
+<script>
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("mtp.theme"); } catch (e) {}
+    if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<style>
+  :root {
+    --bg: #f3f4f5;
+    --surface: #ffffff;
+    --surface-2: #f6f7f8;
+    --surface-3: #eceef0;
+    --text: #1c1f23;
+    --text-2: #4b525a;
+    --muted: #6b737c;
+    --line: rgba(28, 31, 35, .09);
+    --accent: #7c3aed;
+    --run: #5b636c;
+    --walk: #6b9a78;
+    --cross: #6a8fb5;
+    --race: var(--accent);
+    --bar: #dfe2e5;
+    --bar-done: #9aa1a9;
+    --shadow: 0 1px 2px rgba(16, 18, 20, .05), 0 4px 12px rgba(16, 18, 20, .05);
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(.2, 0, 0, 1);
+    --fast: 120ms;
+    --enter: 160ms;
+    --panel: var(--surface);
+    --field: var(--surface-2);
+    color-scheme: light;
+  }
+  /* data-theme is set before first paint: saved choice, else the system setting */
+  :root[data-theme="dark"] {
+    --bg: #121416;
+    --surface: #1a1c1f;
+    --surface-2: #212428;
+    --surface-3: #2a2d32;
+    --text: #e8eaec;
+    --text-2: #b3b9bf;
+    --muted: #8a9198;
+    --line: rgba(232, 234, 236, .08);
+    --accent: #a78bfa;
+    --run: #8a929b;
+    --walk: #82b08f;
+    --cross: #8eaed4;
+    --bar: #2c3035;
+    --bar-done: #6a727b;
+    --shadow: none;
+    --panel: var(--surface-2);
+    --field: var(--surface-3);
+      color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 32px; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  svg.icon { width: 16px; height: 16px; flex: none; stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 24px;
+  }
+  h1 { font-size: 20px; font-weight: 500; line-height: 1.2; margin: 0; }
+  .sub { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    min-height: 36px; padding: 0 12px; border-radius: 8px;
+    font: inherit; font-size: 14px; color: var(--text-2); text-decoration: none;
+    background: var(--surface); border: 1px solid var(--line);
+    cursor: pointer; user-select: none; white-space: nowrap;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease);
+  }
+  .btn:hover { background: var(--surface-3); color: var(--text); }
+  .btn:active { transform: scale(.98); }
+
+  details.settings { position: relative; }
+  details.settings summary { list-style: none; }
+  details.settings summary::-webkit-details-marker { display: none; }
+  details.settings[open] summary { background: var(--surface-3); color: var(--text); }
+  .settings-panel {
+    position: absolute; right: 0; top: calc(100% + 8px); z-index: 20;
+    width: min(320px, calc(100vw - 32px));
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 16px; box-shadow: var(--shadow);
+    display: grid; gap: 12px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    details.settings[open] .settings-panel { animation: rise var(--enter) var(--ease); }
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(-4px); } }
+  .settings-panel label { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+  .settings-panel select, .settings-panel input {
+    font: inherit; font-size: 16px; color: var(--text);
+    background: var(--field); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 12px; min-height: 40px;
+  }
+  .settings-panel .toggle {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 40px; font-size: 14px; color: var(--text); cursor: pointer;
+  }
+  .switch {
+    position: relative; flex: none; width: 36px; height: 20px; padding: 0;
+    border-radius: 10px; border: 1px solid var(--line); background: var(--field);
+    cursor: pointer; transition: background-color var(--fast) var(--ease);
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 1px; left: 1px;
+    width: 16px; height: 16px; border-radius: 8px;
+    background: var(--muted); transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease);
+  }
+  .switch[aria-checked="true"] { background: var(--text); }
+  .switch[aria-checked="true"]::after { transform: translateX(16px); background: var(--surface); }
+  .settings-panel .btn { justify-content: center; min-height: 40px; }
+  .settings-panel .hint { font-size: 12px; color: var(--muted); margin: 0; }
+
+  /* Today */
+  .banner, .volume {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 16px; padding: 24px;
+    box-shadow: var(--shadow);
+  }
+  .banner {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    flex-wrap: wrap; gap: 16px 32px; margin-bottom: 24px;
+  }
+  .eyebrow { margin: 0; font-size: 14px; color: var(--text-2); }
+  .eyebrow b { font-weight: 500; color: var(--accent); }
+  .big { margin: 8px 0 0; font-size: clamp(28px, 5vw, 40px); font-weight: 500; line-height: 1.1; letter-spacing: -.01em; }
+  .meta { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+
+  .volume-head, .volume-axis { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
+  .volume-head { font-size: 13px; color: var(--text-2); margin-bottom: 12px; }
+  .volume-head .mono { color: var(--muted); }
+  .volume { margin-top: 32px; }
+  .bars { display: flex; align-items: flex-end; gap: 4px; height: 96px; }
+  .bars span { flex: 1; min-height: 4px; border-radius: 2px 2px 0 0; background: var(--bar); }
+  .bars span.done { background: var(--bar-done); }
+  .bars span.now { background: var(--accent); }
+  .volume-axis { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+  /* Table — desktop */
+  table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  thead th {
+    position: sticky; top: 0; z-index: 5;
+    background: var(--surface-2); color: var(--muted);
+    font-size: 13px; font-weight: 500;
+    padding: 12px; text-align: left; border-bottom: 1px solid var(--line);
+  }
+  thead th:first-child { border-top-left-radius: 12px; }
+  thead th:last-child { border-top-right-radius: 12px; }
+  tbody td {
+    background: var(--surface);
+    padding: 12px; vertical-align: top;
+    border-bottom: 1px solid var(--line);
+    border-left: 3px solid transparent;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:last-child td:first-child { border-bottom-left-radius: 12px; }
+  tbody tr:last-child td:last-child { border-bottom-right-radius: 12px; }
+
+  td.wk { width: 112px; }
+  .wk-num { font-weight: 500; font-size: 15px; }
+  .wk-range, .wk-km { color: var(--muted); display: block; margin-top: 4px; }
+  .now-tag { margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--accent); }
+
+  td.day .w { display: block; font-size: 15px; color: var(--text); }
+  td.day .d { display: block; margin-top: 4px; color: var(--muted); }
+  td.day .d .dow { display: none; }
+
+  td.t-run   { border-left-color: var(--run); }
+  td.t-walk  { border-left-color: var(--walk); }
+  td.t-cross { border-left-color: var(--cross); }
+  td.t-rest  { border-left-color: transparent; }
+  td.t-rest .w { color: var(--muted); }
+  td.t-race  { border-left-color: var(--race); }
+  td.t-race .w { color: var(--accent); font-weight: 500; }
+
+  tr.current td { background: var(--surface-2); }
+  tr.current td.wk { border-left-color: var(--accent); }
+
+  td.past { opacity: .45; }
+
+  td.today {
+    background: var(--surface) !important;
+    box-shadow: inset 0 0 0 2px var(--accent);
+    position: relative; z-index: 2;
+  }
+  td.today .w { font-weight: 500; }
+
+  .earlier-toggle { margin-bottom: 12px; }
+  .earlier-toggle[hidden] { display: none; }
+  #plan:not(.show-earlier) tr.earlier { display: none; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 16px 0 0; font-size: 13px; color: var(--text-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend span::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--c); }
+
+  /* Phone: one card per week */
+  @media (max-width: 719px) {
+    .wrap { padding: 16px; }
+    .banner, .volume { padding: 20px; }
+    .volume { margin-top: 24px; }
+    .bars { gap: 2px; height: 72px; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    table, tbody, tr, td { display: block; width: 100%; }
+    tbody tr {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 12px; margin-bottom: 12px; overflow: hidden;
+    }
+    tbody tr.current { border-color: var(--accent); }
+    tbody td { border-bottom: 1px solid var(--line); border-radius: 0 !important; }
+    tbody td:last-child { border-bottom: 0; }
+    td.wk {
+      width: 100%; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+      background: var(--surface-2); padding: 12px 16px;
+    }
+    .wk-range, .wk-km { display: inline; margin-top: 0; }
+    .now-tag { margin-left: 0; }
+    .wk-km { margin-left: auto; }
+    td.day {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 12px 16px; min-height: 44px;
+    }
+    td.day .d { order: -1; margin-top: 0; min-width: 88px; }
+    td.day .d .dow { display: inline; color: var(--text-2); }
+    td.day .w { text-align: right; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Marathon training plan</h1>
+      <p class="sub" id="sub"></p>
+    </div>
+    <details class="settings" id="settings">
+      <summary class="btn">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        Settings
+      </summary>
+      <div class="settings-panel">
+        <label>Current week
+          <select id="weekSel"></select>
+        </label>
+        <label>Week 1 starts (Monday)
+          <input type="date" id="startDate">
+        </label>
+        <div class="toggle">
+          <span id="darkLabel">Dark mode</span>
+          <button type="button" class="switch" id="darkSwitch" role="switch" aria-checked="false" aria-labelledby="darkLabel"></button>
+        </div>
+        <button type="button" class="btn" id="resetBtn">Reset to default</button>
+        <p class="hint">Saved on this device</p>
+      </div>
+    </details>
+  </header>
+
+  <section class="banner" id="banner" aria-live="polite"></section>
+
+  <button type="button" class="btn earlier-toggle" id="earlierBtn" aria-controls="plan" aria-expanded="false" hidden></button>
+
+  <table id="plan">
+    <thead>
+      <tr><th scope="col">Week</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th><th scope="col">Sun</th></tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+  <div class="legend">
+    <span style="--c: var(--run)">Run</span>
+    <span style="--c: var(--walk)">Walk</span>
+    <span style="--c: var(--cross)">Cross-training</span>
+    <span style="--c: var(--race)">Race</span>
+  </div>
+
+  <section class="volume" id="volume" role="progressbar" aria-label="Plan progress" aria-valuemin="0"></section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Mon..Sun for each week
+  var PLAN = [
+    ["Rest", "2.4 km run", "4.8 km run", "2.4 km run", "Rest", "4.8 km run", "30 min walk"],
+    ["Rest", "2.4 km run", "4.8 km run", "2.4 km run", "Rest", "5.6 km run", "35 min walk"],
+    ["Rest", "2.4 km run", "4.8 km run", "2.4 km run", "Rest", "4.8 km run", "40 min walk"],
+    ["Rest", "3.2 km run", "4.8 km run", "2.4 km run", "Rest", "6.4 km run", "30 min walk"],
+    ["Rest", "3.2 km run", "4.8 km run", "3.2 km run", "Rest", "4.8 km run", "45 min walk"],
+    ["Rest", "3.2 km run", "4.8 km run", "3.2 km run", "Rest", "7.2 km run", "30 min walk"],
+    ["Rest", "3.2 km run", "4.8 km run", "3.2 km run", "Rest", "4.8 km run", "50 min walk"],
+    ["Rest", "3.2 km run", "4.8 km run", "3.2 km run", "Rest", "8.1 km run", "30 min walk"],
+    ["Rest", "3.2 km run", "4.8 km run", "4 km run", "Rest", "4.8 km run", "55 min walk"],
+    ["Rest", "3.2 km run", "4.8 km run", "4 km run", "Rest", "8.8 km run", "30 min walk"],
+    ["Rest", "4.8 km run", "4.8 km run", "4.8 km run", "Rest", "4.8 km run", "60 min walk"],
+    ["Rest", "4.8 km run", "4.8 km run", "4.8 km run", "Rest", "9.7 km run", "30 min walk"],
+    ["Rest", "4.8 km run", "4.8 km run", "4.8 km run", "Rest", "9.7 km run", "Cross"],
+    ["Rest", "4.8 km run", "4.8 km run", "4.8 km run", "Rest", "11.3 km run", "Cross"],
+    ["Rest", "4.8 km run", "6.4 km run", "4.8 km run", "Rest", "8.1 km run", "Cross"],
+    ["Rest", "4.8 km run", "6.4 km run", "4.8 km run", "Rest", "14.5 km run", "Cross"],
+    ["Rest", "4.8 km run", "8.1 km run", "4.8 km run", "Rest", "16.1 km run", "Cross"],
+    ["Rest", "4.8 km run", "8.1 km run", "4.8 km run", "Rest", "11.3 km run", "Cross"],
+    ["Rest", "4.8 km run", "9.7 km run", "4.8 km run", "Rest", "19.3 km run", "Cross"],
+    ["Rest", "4.8 km run", "9.7 km run", "4.8 km run", "Rest", "20.9 km run", "Cross"],
+    ["Rest", "4.8 km run", "11.3 km run", "6.4 km run", "Rest", "16.1 km run", "Cross"],
+    ["Rest", "4.8 km run", "11.3 km run", "6.4 km run", "Rest", "24.1 km run", "Cross"],
+    ["Rest", "6.4 km run", "12.9 km run", "6.4 km run", "Rest", "25.8 km run", "Cross"],
+    ["Rest", "6.4 km run", "12.9 km run", "8.1 km run", "Rest", "19.3 km run", "Cross"],
+    ["Rest", "6.4 km run", "14.5 km run", "8.1 km run", "Rest", "29 km run", "Cross"],
+    ["Rest", "8.1 km run", "14.5 km run", "8.1 km run", "Rest", "22.5 km run", "Cross"],
+    ["Rest", "8.1 km run", "16.1 km run", "8.1 km run", "Rest", "32.1 km run", "Cross"],
+    ["Rest", "8.1 km run", "12.9 km run", "6.4 km run", "Rest", "19.3 km run", "Cross"],
+    ["Rest", "6.4 km run", "9.7 km run", "4.8 km run", "Rest", "12.9 km run", "Cross"],
+    ["Rest", "4.8 km run", "6.4 km run", "3.2 km run", "Rest", "Rest", "Marathon"]
+  ];
+  var WEEKS = PLAN.length;
+  var TOTAL_DAYS = WEEKS * 7;
+  var DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var DAY_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var STORAGE_KEY = "mtp.startDate";
+  var ARROW_DOWN = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>';
+  var CHEVRON_DOWN = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  var CHEVRON_UP = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>';
+
+  // ---- Date helpers: whole local days as integers (immune to DST) ----
+  function dayNum(y, m, d) { return Date.UTC(y, m, d) / 864e5; }
+  function parts(n) { var dt = new Date(n * 864e5); return { y: dt.getUTCFullYear(), m: dt.getUTCMonth(), d: dt.getUTCDate() }; }
+  function weekday(n) { return ((n + 3) % 7 + 7) % 7; } // Mon = 0 (1970-01-01 was a Thursday)
+  function mondayOf(n) { return n - weekday(n); }
+  function toIso(n) { var p = parts(n); return p.y + "-" + pad(p.m + 1) + "-" + pad(p.d); }
+  function fromIso(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+    return m ? dayNum(+m[1], +m[2] - 1, +m[3]) : null;
+  }
+  function pad(x) { return (x < 10 ? "0" : "") + x; }
+  function fmt(n) { var p = parts(n); return p.d + " " + MONTHS[p.m]; }
+  function fmtRange(a, b) {
+    var pa = parts(a), pb = parts(b);
+    return pa.m === pb.m ? pa.d + "–" + pb.d + " " + MONTHS[pb.m] : fmt(a) + " – " + fmt(b);
+  }
+
+  // ?today=YYYY-MM-DD overrides the date (for testing)
+  var override = fromIso(new URLSearchParams(location.search).get("today"));
+  function today() {
+    if (override !== null) return override;
+    var now = new Date();
+    return dayNum(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  // Default: week 7 = Mon 14 Dec 2026 → week 1 starts Mon 2 Nov 2026
+  var DEFAULT_START = dayNum(2026, 10, 2);
+
+  function loadStart() {
+    try {
+      var n = fromIso(localStorage.getItem(STORAGE_KEY));
+      if (n !== null) return mondayOf(n);
+    } catch (e) {}
+    return DEFAULT_START;
+  }
+  function saveStart(n) {
+    try {
+      if (n === DEFAULT_START) localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, toIso(n));
+    } catch (e) {}
+  }
+
+  function kind(text) {
+    var t = text.toLowerCase();
+    if (t.indexOf("marathon") !== -1) return "race";
+    if (t.indexOf("run") !== -1) return "run";
+    if (t.indexOf("walk") !== -1) return "walk";
+    if (t.indexOf("cross") !== -1) return "cross";
+    return "rest";
+  }
+  function weekKm(week) {
+    return week.reduce(function (sum, t) {
+      var m = /([\d.]+)\s*km/.exec(t);
+      return sum + (m ? parseFloat(m[1]) : 0);
+    }, 0);
+  }
+  var WEEK_KM = PLAN.map(weekKm);
+  var PEAK_KM = Math.max.apply(null, WEEK_KM);
+  // One distance format everywhere: "4 km run" → "4.0 km run"
+  function fmtKm(km) { return km.toFixed(1) + " km"; }
+  function label(w) {
+    return w.replace(/([\d.]+)\s*km/, function (_, n) { return fmtKm(parseFloat(n)); });
+  }
+  function workoutAt(i) {
+    return i >= 0 && i < TOTAL_DAYS ? PLAN[Math.floor(i / 7)][i % 7] : null;
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  // ---- State ----
+  var start = loadStart();
+  var renderedDay = null;
+
+  var tbody = document.getElementById("tbody");
+  var banner = document.getElementById("banner");
+  var sub = document.getElementById("sub");
+  var weekSel = document.getElementById("weekSel");
+  var startInput = document.getElementById("startDate");
+  var plan = document.getElementById("plan");
+  var earlierBtn = document.getElementById("earlierBtn");
+  var showEarlier = false; // earlier weeks start collapsed on every visit
+
+  function renderBanner(t, idx) {
+    banner.textContent = "";
+    var left = el("div");
+    var eyebrow = el("p", "eyebrow");
+    var big = el("p", "big");
+    var meta = el("p", "meta");
+
+    if (idx < 0) {
+      var days = -idx;
+      eyebrow.textContent = "Before week 1";
+      big.textContent = "Plan starts in " + days + (days === 1 ? " day" : " days");
+      meta.textContent = "Week 1 begins " + DAY_LONG[0] + " " + fmt(start) + " · First workout: " + label(PLAN[0][0]);
+    } else if (idx >= TOTAL_DAYS) {
+      eyebrow.textContent = "Finished";
+      big.textContent = "Plan complete";
+      meta.textContent = "Marathon was on " + fmt(start + TOTAL_DAYS - 1);
+    } else {
+      var w = workoutAt(idx);
+      eyebrow.appendChild(el("b", null, "Today"));
+      eyebrow.appendChild(document.createTextNode(" · " + DAY_LONG[idx % 7] + " " + fmt(t)));
+      big.textContent = kind(w) === "race" ? "Marathon day" : label(w);
+      var tomorrow = workoutAt(idx + 1);
+      meta.textContent = "Week " + (Math.floor(idx / 7) + 1) + " of " + WEEKS +
+        (tomorrow ? " · Tomorrow: " + label(tomorrow) : "");
+    }
+
+    left.appendChild(eyebrow);
+    left.appendChild(big);
+    left.appendChild(meta);
+    if (idx >= 0 && idx < TOTAL_DAYS) {
+      var a = el("a", "btn");
+      a.href = "#today";
+      a.innerHTML = ARROW_DOWN + "Jump to today";
+      a.addEventListener("click", function (e) { e.preventDefault(); scrollToToday(); });
+      left.appendChild(a);
+    }
+    banner.appendChild(left);
+  }
+
+  // Weekly distance profile, doubles as the plan progress bar
+  function renderVolume(idx) {
+    var done = Math.max(0, Math.min(TOTAL_DAYS, idx));
+    var curWeek = Math.floor(idx / 7);
+    var box = document.getElementById("volume");
+    box.textContent = "";
+    box.setAttribute("aria-valuemax", String(TOTAL_DAYS));
+    box.setAttribute("aria-valuenow", String(done));
+
+    var head = el("div", "volume-head");
+    head.appendChild(el("span", null, "Weekly distance"));
+    head.appendChild(el("span", "mono", "Day " + done + " of " + TOTAL_DAYS));
+    box.appendChild(head);
+
+    var bars = el("div", "bars");
+    bars.setAttribute("aria-hidden", "true");
+    WEEK_KM.forEach(function (km, wi) {
+      var b = el("span", wi === curWeek ? "now" : wi < curWeek ? "done" : null);
+      b.style.height = (km / PEAK_KM * 100) + "%";
+      b.title = "Week " + (wi + 1) + " · " + fmtKm(km);
+      bars.appendChild(b);
+    });
+    box.appendChild(bars);
+
+    var axis = el("div", "volume-axis mono");
+    axis.appendChild(el("span", null, "Week 1"));
+    axis.appendChild(el("span", null, "Peak " + fmtKm(PEAK_KM)));
+    axis.appendChild(el("span", null, "Week " + WEEKS));
+    box.appendChild(axis);
+  }
+
+  function renderTable(idx) {
+    var frag = document.createDocumentFragment();
+    var curWeek = Math.floor(idx / 7);
+
+    PLAN.forEach(function (week, wi) {
+      var tr = el("tr");
+      var wkStart = start + wi * 7;
+      if (wi === curWeek) tr.className = "current";
+      else if (wi < curWeek) tr.className = "earlier";
+
+      var th = el("td", "wk");
+      th.appendChild(el("span", "wk-num", "Week " + (wi + 1)));
+      if (wi === curWeek) th.appendChild(el("span", "now-tag", "Now"));
+      th.appendChild(el("span", "wk-range mono", fmtRange(wkStart, wkStart + 6)));
+      if (WEEK_KM[wi]) th.appendChild(el("span", "wk-km mono", fmtKm(WEEK_KM[wi])));
+      if ((wi + 1) * 7 <= idx) th.classList.add("past");
+      tr.appendChild(th);
+
+      week.forEach(function (w, di) {
+        var i = wi * 7 + di;
+        var td = el("td", "day t-" + kind(w));
+        var d = el("span", "d mono");
+        d.appendChild(el("span", "dow", DAY_SHORT[di] + " "));
+        d.appendChild(document.createTextNode(fmt(wkStart + di)));
+        td.appendChild(el("span", "w", label(w)));
+        td.appendChild(d);
+        if (i < idx) td.classList.add("past");
+        if (i === idx) {
+          td.classList.add("today");
+          td.id = "today";
+          td.setAttribute("aria-current", "date");
+        }
+        tr.appendChild(td);
+      });
+      frag.appendChild(tr);
+    });
+
+    tbody.textContent = "";
+    tbody.appendChild(frag);
+  }
+
+  function renderEarlierToggle(idx) {
+    var n = Math.max(0, Math.min(WEEKS, Math.floor(idx / 7)));
+    earlierBtn.hidden = n === 0;
+    plan.classList.toggle("show-earlier", showEarlier);
+    earlierBtn.setAttribute("aria-expanded", String(showEarlier));
+    earlierBtn.innerHTML = showEarlier
+      ? CHEVRON_UP + "Hide earlier weeks"
+      : CHEVRON_DOWN + "Show " + n + (n === 1 ? " earlier week" : " earlier weeks");
+  }
+  earlierBtn.addEventListener("click", function () {
+    showEarlier = !showEarlier;
+    renderEarlierToggle(today() - start);
+  });
+
+  function renderSettings(t, idx) {
+    var cur = Math.floor(idx / 7) + 1;
+    weekSel.textContent = "";
+    if (cur < 1 || cur > WEEKS) {
+      var o = el("option", null, cur < 1 ? "Not started yet" : "Plan finished");
+      o.value = "";
+      o.selected = true;
+      weekSel.appendChild(o);
+    }
+    for (var w = 1; w <= WEEKS; w++) {
+      var opt = el("option", null, "Week " + w);
+      opt.value = String(w);
+      if (w === cur) opt.selected = true;
+      weekSel.appendChild(opt);
+    }
+    startInput.value = toIso(start);
+  }
+
+  function render() {
+    var t = today();
+    var idx = t - start;
+    renderedDay = t;
+    sub.textContent = WEEKS + " weeks · " + fmt(start) + " to " + fmt(start + TOTAL_DAYS - 1);
+    renderBanner(t, idx);
+    renderTable(idx);
+    renderVolume(idx);
+    renderEarlierToggle(idx);
+    renderSettings(t, idx);
+  }
+
+  function scrollToToday() {
+    var target = document.getElementById("today") || tbody.querySelector("tr.current");
+    if (target) target.scrollIntoView({ block: "center" });
+  }
+
+  function setStart(n) {
+    start = mondayOf(n);
+    saveStart(start);
+    render();
+    scrollToToday();
+  }
+
+  weekSel.addEventListener("change", function () {
+    var w = parseInt(weekSel.value, 10);
+    if (w) setStart(mondayOf(today()) - (w - 1) * 7);
+  });
+  startInput.addEventListener("change", function () {
+    var n = fromIso(startInput.value);
+    if (n !== null) setStart(n);
+  });
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    setStart(DEFAULT_START);
+  });
+
+  // ---- Theme ----
+  var THEME_KEY = "mtp.theme";
+  var root = document.documentElement;
+  var darkSwitch = document.getElementById("darkSwitch");
+  var systemDark = matchMedia("(prefers-color-scheme: dark)");
+  function savedTheme() {
+    try { var t = localStorage.getItem(THEME_KEY); return t === "light" || t === "dark" ? t : null; } catch (e) { return null; }
+  }
+  function applyTheme(t) {
+    root.setAttribute("data-theme", t);
+    darkSwitch.setAttribute("aria-checked", String(t === "dark"));
+  }
+  applyTheme(root.getAttribute("data-theme") || "light");
+  darkSwitch.addEventListener("click", function () {
+    var t = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    applyTheme(t);
+  });
+  // Clicking the row label flips it too
+  darkSwitch.parentNode.addEventListener("click", function (e) { if (e.target !== darkSwitch) darkSwitch.click(); });
+  // Follow the system until a choice is made here
+  systemDark.addEventListener("change", function (e) {
+    if (!savedTheme()) applyTheme(e.matches ? "dark" : "light");
+  });
+
+  // Close settings when clicking outside
+  var settings = document.getElementById("settings");
+  document.addEventListener("click", function (e) {
+    if (settings.open && !settings.contains(e.target)) settings.open = false;
+  });
+
+  // ---- Day-change detection (no reload) ----
+  function checkDay() {
+    if (today() !== renderedDay) render();
+  }
+  var midnightTimer;
+  function armMidnight() {
+    clearTimeout(midnightTimer);
+    var now = new Date();
+    var next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+    midnightTimer = setTimeout(function () { checkDay(); armMidnight(); }, next - now);
+  }
+  armMidnight();
+  setInterval(checkDay, 60000); // timers can stall while the device sleeps
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) { checkDay(); armMidnight(); }
+  });
+  window.addEventListener("focus", checkDay);
+
+  render();
+  requestAnimationFrame(function () {
+    var target = document.getElementById("today") || tbody.querySelector("tr.current");
+    if (target) target.scrollIntoView({ block: "center", behavior: "auto" });
+  });
+})();
+</script>
+</body>
+</html>
